@@ -58,7 +58,7 @@ export function MeterCard({ device }: { device: DeviceSummary }) {
           </div>
           <div className="border-r border-[var(--border)] pr-3">
             <div className="text-[11px] font-medium text-[var(--text-muted)]">
-              מתחילת תקופת החיוב
+              נצבר מאז הדוח האחרון
             </div>
             <div className="text-xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
               {formatIls(device.monthCostIls)}

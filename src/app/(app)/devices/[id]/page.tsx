@@ -187,7 +187,7 @@ export default function DeviceDetailPage() {
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-sm font-bold text-emerald-800 dark:text-emerald-300">
                 <Receipt className="h-4 w-4" />
-                מצב חיוב לתקופה הנוכחית (זהה לדוח החודשי במייל)
+                חיוב מצטבר מהדוח האחרון
               </div>
               <p className="text-xs text-[var(--text-muted)] tabular-nums">
                 קריאת בסיס: <strong>{formatKwh(telemetry.billing.openingRead, 2)}</strong> קוט״ש
@@ -202,14 +202,14 @@ export default function DeviceDetailPage() {
             </div>
             <div className="flex items-baseline gap-4">
               <div className="text-left">
-                <div className="text-[11px] text-[var(--text-muted)]">צריכה לחיוב</div>
+                <div className="text-[11px] text-[var(--text-muted)]">צריכה עד כה</div>
                 <div className="text-lg font-extrabold tabular-nums">
                   {formatKwh(telemetry.billing.consumptionKwh, 2)}{" "}
                   <span className="text-xs font-medium text-[var(--text-muted)]">קוט״ש</span>
                 </div>
               </div>
               <div className="text-left border-r border-emerald-200 dark:border-emerald-500/30 pr-4">
-                <div className="text-[11px] text-[var(--text-muted)]">צפי לחיוב הבא</div>
+                <div className="text-[11px] text-[var(--text-muted)]">נצבר עד כה</div>
                 <div className="text-2xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
                   {formatIls(telemetry.billing.costIls)}
                 </div>
