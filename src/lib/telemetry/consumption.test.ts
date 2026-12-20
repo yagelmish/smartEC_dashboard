@@ -37,6 +37,23 @@ test("computeDailyConsumption builds daily bars and totals", () => {
   assert.equal(res.peakDay?.kwh, 20);
 });
 
+test("computeDailyConsumption smooths missed-day gaps evenly", () => {
+  const base = Date.UTC(2026, 11, 1, 12, 0, 0);
+  const day = 86_400_000;
+  const res = computeDailyConsumption(
+    [
+      { ts: base, value: 1000 },
+      { ts: base + day * 3, value: 1030 }, // skipped 2 days -> 10 kWh/day estimated
+    ],
+    0.5
+  );
+  assert.equal(res.daily.length, 3);
+  assert.equal(res.daily[0].kwh, 10);
+  assert.equal(res.daily[0].estimated, true);
+  assert.equal(res.daily[0].gapDays, 3);
+  assert.equal(res.totalKwh, 30);
+});
+
 test("pickTbAggregation switches interval by range", () => {
   const day = 86_400_000;
   assert.equal(pickTbAggregation(0, 5 * day, "total_kwh").agg, "NONE");

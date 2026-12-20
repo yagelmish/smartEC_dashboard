@@ -57,6 +57,23 @@ function toJerusalemDateKey(ts: number): string {
   return `${y}-${m}-${d}`;
 }
 
+function addDaysToDateKey(dateKey: string, daysToAdd: number): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + daysToAdd));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(dt.getUTCDate()).padStart(2, "0");
+  return `${yy}-${mm}-${dd}`;
+}
+
+function diffCalendarDays(prevKey: string, currKey: string): number {
+  const [py, pm, pd] = prevKey.split("-").map(Number);
+  const [cy, cm, cd] = currKey.split("-").map(Number);
+  const prevMs = Date.UTC(py, pm - 1, pd);
+  const currMs = Date.UTC(cy, cm - 1, cd);
+  return Math.max(1, Math.round((currMs - prevMs) / 86_400_000));
+}
+
 function toShortLabel(dateKey: string): string {
   const [, m, d] = dateKey.split("-");
   return `${d}/${m}`;
@@ -65,6 +82,9 @@ function toShortLabel(dateKey: string): string {
 /**
  * Converts a chronological series of cumulative `total_kwh` points
  * into daily consumption bars and summary KPIs.
+ *
+ * Gap smoothing: if a meter skipped 1..13 days between reports,
+ * the kWh delta is divided evenly across those days and flagged as `estimated`.
  */
 export function computeDailyConsumption(
   points: TelemetryPoint[],
@@ -103,24 +123,45 @@ export function computeDailyConsumption(
   const daily: DailyConsumption[] = [];
 
   for (let i = 1; i < dayEntries.length; i++) {
-    const [, prev] = dayEntries[i - 1];
-    const [date, curr] = dayEntries[i];
-    const kwh = computeKwhDelta(prev, curr);
-    const costIls = Math.round(kwh * tariffIls * 100) / 100;
-    daily.push({
-      date,
-      label: toShortLabel(date),
-      kwh,
-      costIls,
-    });
+    const [prevDate, prev] = dayEntries[i - 1];
+    const [currDate, curr] = dayEntries[i];
+    const totalDelta = computeKwhDelta(prev, curr);
+    const gapDays = diffCalendarDays(prevDate, currDate);
+
+    if (gapDays > 1 && gapDays <= 14) {
+      const perDayKwh = Math.round((totalDelta / gapDays) * 1000) / 1000;
+      const perDayCost = Math.round(perDayKwh * tariffIls * 100) / 100;
+      for (let step = 1; step <= gapDays; step++) {
+        const date = addDaysToDateKey(prevDate, step);
+        daily.push({
+          date,
+          label: toShortLabel(date),
+          kwh: perDayKwh,
+          costIls: perDayCost,
+          estimated: true,
+          gapDays,
+        });
+      }
+    } else {
+      const costIls = Math.round(totalDelta * tariffIls * 100) / 100;
+      daily.push({
+        date: currDate,
+        label: toShortLabel(currDate),
+        kwh: totalDelta,
+        costIls,
+        ...(gapDays > 14 ? { estimated: true, gapDays } : {}),
+      });
+    }
   }
 
   const totalKwh = Math.round(daily.reduce((acc, d) => acc + d.kwh, 0) * 100) / 100;
   const totalCostIls = Math.round(totalKwh * tariffIls * 100) / 100;
   const avgDailyKwh = daily.length > 0 ? Math.round((totalKwh / daily.length) * 100) / 100 : 0;
+  const measuredDays = daily.filter((d) => !d.estimated);
+  const peakPool = measuredDays.length > 0 ? measuredDays : daily;
   const peakDay =
-    daily.length > 0
-      ? daily.reduce((max, cur) => (cur.kwh > max.kwh ? cur : max), daily[0])
+    peakPool.length > 0
+      ? peakPool.reduce((max, cur) => (cur.kwh > max.kwh ? cur : max), peakPool[0])
       : null;
 
   return { daily, totalKwh, avgDailyKwh, totalCostIls, peakDay };

@@ -50,7 +50,7 @@ export default function DeviceDetailPage() {
   const params = useParams<{ id: string }>();
   const deviceId = params.id;
   const queryClient = useQueryClient();
-  const [range, setRange] = useState<RangeKey>("billing");
+  const [range, setRange] = useState<RangeKey>("30");
   const [showNewRule, setShowNewRule] = useState(false);
   const [ruleName, setRuleName] = useState("");
   const [ruleType, setRuleType] = useState<AlarmRuleType>("low_battery");
@@ -301,7 +301,10 @@ export default function DeviceDetailPage() {
         </Card>
       ) : telemetry ? (
         <div className="space-y-4">
-          <ConsumptionBarChart daily={telemetry.consumption.daily} />
+          <ConsumptionBarChart
+            daily={telemetry.consumption.daily}
+            peakDate={telemetry.consumption.peakDay?.date ?? null}
+          />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <CumulativeKwhChart points={telemetry.series.total_kwh} />
             <BatteryVoltageChart points={telemetry.series.battery_voltage} />

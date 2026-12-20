@@ -209,7 +209,9 @@ export function getDemoDeviceTelemetry(
 
   const { kwhSeries, battSeries } = generateHistoryForSeed(seed, 120);
   const filteredKwh = kwhSeries.filter((p) => p.ts >= fromMs && p.ts <= toMs);
-  const filteredBatt = battSeries.filter((p) => p.ts >= fromMs && p.ts <= toMs);
+  // Always keep at least 90 days for battery trend so short ranges aren't a flat 2-point line
+  const battFromMs = Math.min(fromMs, toMs - 90 * 86_400_000);
+  const filteredBatt = battSeries.filter((p) => p.ts >= battFromMs && p.ts <= toMs);
 
   const consumption = computeDailyConsumption(filteredKwh, tariffIls);
 

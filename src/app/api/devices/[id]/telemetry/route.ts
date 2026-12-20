@@ -134,8 +134,10 @@ export async function GET(
       fromMs = Math.max(openingTs - 86_400_000, toMs - 365 * 86_400_000);
     }
 
+    // Always fetch at least 90 days for battery trend (battery voltage moves slowly)
+    const battFromMs = Math.min(fromMs, toMs - 90 * 86_400_000);
     const kwhAgg = pickTbAggregation(fromMs, toMs, "total_kwh");
-    const battAgg = pickTbAggregation(fromMs, toMs, "battery_voltage");
+    const battAgg = pickTbAggregation(battFromMs, toMs, "battery_voltage");
 
     const [kwhRes, battRes] = await Promise.all([
       getDeviceTelemetryHistory({
@@ -149,7 +151,7 @@ export async function GET(
       getDeviceTelemetryHistory({
         tbDeviceId: device.tb_device_id as string,
         keys: ["battery_voltage"],
-        startTs: fromMs,
+        startTs: battFromMs,
         endTs: toMs,
         agg: battAgg.agg,
         interval: battAgg.interval,

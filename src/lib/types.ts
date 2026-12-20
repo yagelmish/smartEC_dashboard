@@ -42,6 +42,8 @@ export interface DailyConsumption {
   label: string; // DD/MM
   kwh: number;
   costIls: number;
+  estimated?: boolean;
+  gapDays?: number;
 }
 
 export interface BillingSummary {
