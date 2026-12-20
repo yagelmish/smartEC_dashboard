@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-heebo), "Heebo", system-ui, -apple-system, sans-serif;
+  --font-sans: "Heebo", system-ui, -apple-system, sans-serif;
   --color-brand-50: #ecfdf5;
   --color-brand-100: #d1fae5;
   --color-brand-500: #10b981;
@@ -10,6 +10,7 @@
 }
 
 :root {
+  --font-heebo: "Heebo";
   --bg: #f8fafc;
   --surface: #ffffff;
   --surface-muted: #f1f5f9;
