@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getSessionContext } from "@/lib/auth/session";
 import { getAppConfig } from "@/lib/config";
 import { getDemoDevices } from "@/lib/demo/data";
@@ -8,11 +8,13 @@ import { syncDevicesFromThingsBoard } from "@/lib/tb/sync";
 import { computeKwhDelta } from "@/lib/telemetry/consumption";
 import type { DeviceSummary } from "@/lib/types";
 
-// Simple per-instance throttle so users with 0 meters don't hammer ThingsBoard on refresh
+// Throttles to protect ThingsBoard from redundant bursts across refreshes
 let lastAutoSyncAt = 0;
-const AUTO_SYNC_COOLDOWN_MS = 60_000;
+const STALE_SYNC_MS = 10 * 60_000; // auto-sync when cached data is older than 10 min
+const MANUAL_REFRESH_COOLDOWN_MS = 15_000; // min 15s between forced refreshes
+const EMPTY_USER_COOLDOWN_MS = 60_000; // min 60s for users with 0 meters
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const { mode, profile } = await getSessionContext();
   if (!profile) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -22,6 +24,8 @@ export async function GET() {
     const devices = getDemoDevices(profile.tariffIlsPerKwh);
     return NextResponse.json({ mode: "demo", tariffIls: profile.tariffIlsPerKwh, devices });
   }
+
+  const forceRefresh = request.nextUrl.searchParams.get("refresh") === "1";
 
   const supabase = await createSupabaseServerClient();
   let { data: rows, error } = await supabase
@@ -33,15 +37,25 @@ export async function GET() {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
 
-  // If this is a brand-new user with 0 cached meters, trigger a one-time throttled sync from TB
   const cfg = getAppConfig();
-  if (
-    (!rows || rows.length === 0) &&
-    cfg.hasServiceRole &&
-    getTbAuthMethod() !== "none" &&
-    Date.now() - lastAutoSyncAt > AUTO_SYNC_COOLDOWN_MS
-  ) {
-    lastAutoSyncAt = Date.now();
+  const canSync = cfg.hasServiceRole && getTbAuthMethod() !== "none";
+  const now = Date.now();
+  const newestSyncMs = (rows ?? []).reduce((max, r) => {
+    const t = r.synced_at ? new Date(r.synced_at as string).getTime() : 0;
+    return Number.isFinite(t) && t > max ? t : max;
+  }, 0);
+
+  const isEmpty = !rows || rows.length === 0;
+  const isStale = newestSyncMs === 0 || now - newestSyncMs > STALE_SYNC_MS;
+
+  const shouldSync =
+    canSync &&
+    ((forceRefresh && now - lastAutoSyncAt > MANUAL_REFRESH_COOLDOWN_MS) ||
+      (isEmpty && now - lastAutoSyncAt > EMPTY_USER_COOLDOWN_MS) ||
+      (!isEmpty && isStale && now - lastAutoSyncAt > MANUAL_REFRESH_COOLDOWN_MS));
+
+  if (shouldSync) {
+    lastAutoSyncAt = now;
     try {
       await syncDevicesFromThingsBoard();
       const refreshed = await supabase
@@ -52,7 +66,7 @@ export async function GET() {
         rows = refreshed.data;
       }
     } catch {
-      // Keep returning empty list gracefully; admin /api/health will show TB error details
+      // Keep returning cached rows gracefully; admin /api/health shows TB error details
     }
   }
 

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   Banknote,
@@ -16,15 +16,17 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type { AlarmItem, DeviceSummary } from "@/lib/types";
-import { cn, formatIls, formatKwh, getDeviceStatus } from "@/lib/utils";
+import { cn, formatIls, formatKwh, formatRelativeHe, getDeviceStatus } from "@/lib/utils";
 import { MeterCard } from "@/components/dashboard/meter-card";
 import { Badge, Button, Card, Skeleton } from "@/components/ui/primitives";
 
 type FilterKey = "all" | "online" | "attention";
 
 export default function DashboardPage() {
+  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<FilterKey>("all");
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const devicesQuery = useQuery<{
     mode: "demo" | "live";
@@ -98,9 +100,27 @@ export default function DashboardPage() {
     });
   }, [devices, filter, search]);
 
+  const lastSyncedAt = useMemo(() => {
+    const times = devices
+      .map((d) => (d.syncedAt ? new Date(d.syncedAt).getTime() : 0))
+      .filter((t) => Number.isFinite(t) && t > 0);
+    return times.length > 0 ? new Date(Math.max(...times)).toISOString() : null;
+  }, [devices]);
+
   const handleRefresh = async () => {
-    await Promise.all([devicesQuery.refetch(), alarmsQuery.refetch()]);
-    toast.success("הנתונים רועננו בהצלחה");
+    setIsRefreshing(true);
+    try {
+      const res = await fetch("/api/devices?refresh=1");
+      if (!res.ok) throw new Error("שגיאה ברענון הנתונים");
+      const data = await res.json();
+      queryClient.setQueryData(["devices"], data);
+      await alarmsQuery.refetch();
+      toast.success("הנתונים סונכרנו מ-ThingsBoard");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "שגיאה ברענון");
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
   return (
@@ -115,17 +135,23 @@ export default function DashboardPage() {
               ₪{tariffIls.toFixed(2)}
             </span>{" "}
             לקוט״ש
+            {lastSyncedAt && (
+              <>
+                {" · "}
+                סונכרן {formatRelativeHe(lastSyncedAt)}
+              </>
+            )}
           </p>
         </div>
         <Button
           variant="secondary"
           onClick={handleRefresh}
-          disabled={devicesQuery.isFetching}
+          disabled={isRefreshing || devicesQuery.isFetching}
         >
           <RefreshCw
-            className={cn("h-4 w-4", devicesQuery.isFetching && "animate-spin")}
+            className={cn("h-4 w-4", (isRefreshing || devicesQuery.isFetching) && "animate-spin")}
           />
-          רענן נתונים
+          {isRefreshing ? "מסנכרן..." : "רענן נתונים"}
         </Button>
       </div>
 
