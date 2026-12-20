@@ -153,16 +153,33 @@ export async function listAllTbCustomers(): Promise<TbCustomer[]> {
   return customers;
 }
 
-export async function getDeviceServerAttributes(
+export interface TbAttributeEntry {
+  key: string;
+  value?: unknown;
+  lastUpdateTs?: number;
+}
+
+export async function getDeviceServerAttributesWithMeta(
   tbDeviceId: string
-): Promise<Record<string, unknown>> {
+): Promise<Record<string, TbAttributeEntry>> {
   const attrs = await tbGet(
     `/api/plugins/telemetry/DEVICE/${encodeURIComponent(tbDeviceId)}/values/attributes/SERVER_SCOPE`,
     z.array(tbAttributeSchema)
   );
-  const map: Record<string, unknown> = {};
+  const map: Record<string, TbAttributeEntry> = {};
   for (const attr of attrs) {
-    map[attr.key] = attr.value;
+    map[attr.key] = attr;
+  }
+  return map;
+}
+
+export async function getDeviceServerAttributes(
+  tbDeviceId: string
+): Promise<Record<string, unknown>> {
+  const withMeta = await getDeviceServerAttributesWithMeta(tbDeviceId);
+  const map: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(withMeta)) {
+    map[key] = entry.value;
   }
   return map;
 }

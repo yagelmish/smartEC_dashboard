@@ -44,8 +44,15 @@ export async function PATCH(request: NextRequest) {
   const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if (parsed.data.fullName !== undefined) patch.full_name = parsed.data.fullName;
   if (parsed.data.phone !== undefined) patch.phone = parsed.data.phone;
-  if (parsed.data.tariffIlsPerKwh !== undefined)
+  if (parsed.data.tariffIlsPerKwh !== undefined) {
+    if (profile.role !== "admin") {
+      return NextResponse.json(
+        { error: "רק מנהל מערכת יכול לשנות את תעריף החשמל" },
+        { status: 403 }
+      );
+    }
     patch.tariff_ils_per_kwh = parsed.data.tariffIlsPerKwh;
+  }
   if (parsed.data.notifyEmail !== undefined) patch.notify_email = parsed.data.notifyEmail;
   if (parsed.data.notifyBatteryThreshold !== undefined)
     patch.notify_battery_threshold = parsed.data.notifyBatteryThreshold;

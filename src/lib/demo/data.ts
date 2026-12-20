@@ -213,6 +213,19 @@ export function getDemoDeviceTelemetry(
 
   const consumption = computeDailyConsumption(filteredKwh, tariffIls);
 
+  // Simulate billing cycle starting at the 1st of the current month
+  const nowDate = new Date();
+  const monthStartMs = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), 1);
+  const openingPoint =
+    kwhSeries.find((p) => p.ts >= monthStartMs) ?? kwhSeries[Math.max(0, kwhSeries.length - 31)];
+  const currentPoint = kwhSeries[kwhSeries.length - 1];
+  const openingRead = openingPoint?.value ?? null;
+  const currentRead = currentPoint?.value ?? null;
+  const billingKwh =
+    openingRead !== null && currentRead !== null
+      ? Math.max(0, Math.round((currentRead - openingRead) * 1000) / 1000)
+      : null;
+
   return {
     mode: "demo",
     deviceId: seed.id,
@@ -220,6 +233,15 @@ export function getDemoDeviceTelemetry(
     from: fromMs,
     to: toMs,
     tariffIls,
+    billing: {
+      openingRead,
+      openingTs: openingPoint?.ts ?? monthStartMs,
+      currentRead,
+      consumptionKwh: billingKwh,
+      costIls:
+        billingKwh !== null ? Math.round(billingKwh * tariffIls * 100) / 100 : null,
+      tariffIls,
+    },
     series: {
       total_kwh: filteredKwh,
       battery_voltage: filteredBatt,

@@ -50,10 +50,15 @@ export function MeterCard({ device }: { device: DeviceSummary }) {
                 קוט״ש
               </span>
             </div>
+            {device.lastMonthRead !== null && (
+              <div className="text-[11px] text-[var(--text-muted)] tabular-nums mt-0.5">
+                בסיס: {formatKwh(device.lastMonthRead, 1)}
+              </div>
+            )}
           </div>
           <div className="border-r border-[var(--border)] pr-3">
             <div className="text-[11px] font-medium text-[var(--text-muted)]">
-              30 ימים אחרונים
+              מתחילת תקופת החיוב
             </div>
             <div className="text-xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 mt-0.5">
               {formatIls(device.monthCostIls)}

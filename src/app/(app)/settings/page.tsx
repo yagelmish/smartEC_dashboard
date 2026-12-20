@@ -38,19 +38,24 @@ export default function SettingsPage() {
     }
   }, [settingsQuery.data]);
 
+  const isAdmin = settingsQuery.data?.profile.role === "admin";
+
   const saveMutation = useMutation({
     mutationFn: async () => {
+      const payload: Record<string, unknown> = {
+        fullName: fullName.trim(),
+        phone: phone.trim() || null,
+        notifyEmail,
+        notifyBatteryThreshold: Number(batteryThreshold),
+        notifyOfflineHours: Math.round(Number(offlineHours)),
+      };
+      if (isAdmin) {
+        payload.tariffIlsPerKwh = Number(tariff);
+      }
       const res = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fullName: fullName.trim(),
-          phone: phone.trim() || null,
-          tariffIlsPerKwh: Number(tariff),
-          notifyEmail,
-          notifyBatteryThreshold: Number(batteryThreshold),
-          notifyOfflineHours: Math.round(Number(offlineHours)),
-        }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error("שגיאה בשמירת ההגדרות");
       return res.json();
@@ -132,7 +137,7 @@ export default function SettingsPage() {
           <Zap className="h-4.5 w-4.5 text-emerald-600" />
           חישוב צריכה ועלות
         </div>
-        <div className="max-w-xs space-y-1.5">
+        <div className="max-w-sm space-y-1.5">
           <label className="text-xs font-semibold">תעריף חשמל (₪ לקוט״ש)</label>
           <input
             type="number"
@@ -140,13 +145,15 @@ export default function SettingsPage() {
             min="0.05"
             max="10"
             dir="ltr"
+            disabled={!isAdmin}
             value={tariff}
             onChange={(e) => setTariff(e.target.value)}
-            className="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/35 text-left"
+            className="w-full h-10 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm tabular-nums outline-none focus:ring-2 focus:ring-emerald-500/35 text-left disabled:bg-[var(--surface-muted)] disabled:text-[var(--text-muted)] disabled:cursor-not-allowed"
           />
           <p className="text-[11px] text-[var(--text-muted)]">
-            ברירת מחדל: 0.64 ₪ לקוט״ש (זהה לחישוב הדוח החודשי ב-ThingsBoard). שינוי התעריף
-            מעדכן מיד את כל הגרפים.
+            {isAdmin
+              ? "ברירת מחדל: 0.64 ₪ לקוט״ש (זהה לחישוב הדוח החודשי ב-ThingsBoard). שינוי התעריף מעדכן מיד את כל הגרפים."
+              : "התעריף נקבע ע״י מנהל המערכת כך שיתאים בדיוק לדוח החיוב החודשי במייל."}
           </p>
         </div>
       </Card>

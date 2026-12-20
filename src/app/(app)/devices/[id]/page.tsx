@@ -11,6 +11,7 @@ import {
   Calendar,
   MapPin,
   Plus,
+  Receipt,
   RefreshCw,
   TrendingUp,
   Zap,
@@ -36,17 +37,20 @@ import {
   CumulativeKwhChart,
 } from "@/components/devices/telemetry-charts";
 
-const RANGES = [
-  { days: 7, label: "7 ימים" },
-  { days: 30, label: "30 ימים" },
-  { days: 90, label: "90 ימים" },
-] as const;
+type RangeKey = "billing" | "7" | "30" | "90";
+
+const RANGES: Array<{ key: RangeKey; label: string }> = [
+  { key: "billing", label: "תקופת חיוב" },
+  { key: "7", label: "7 ימים" },
+  { key: "30", label: "30 ימים" },
+  { key: "90", label: "90 ימים" },
+];
 
 export default function DeviceDetailPage() {
   const params = useParams<{ id: string }>();
   const deviceId = params.id;
   const queryClient = useQueryClient();
-  const [days, setDays] = useState<number>(30);
+  const [range, setRange] = useState<RangeKey>("billing");
   const [showNewRule, setShowNewRule] = useState(false);
   const [ruleName, setRuleName] = useState("");
   const [ruleType, setRuleType] = useState<AlarmRuleType>("low_battery");
@@ -64,9 +68,10 @@ export default function DeviceDetailPage() {
   const device = devicesQuery.data?.devices.find((d) => d.id === deviceId);
 
   const telemetryQuery = useQuery<DeviceTelemetryResponse>({
-    queryKey: ["telemetry", deviceId, days],
+    queryKey: ["telemetry", deviceId, range],
     queryFn: async () => {
-      const res = await fetch(`/api/devices/${deviceId}/telemetry?days=${days}`);
+      const qs = range === "billing" ? "range=billing" : `days=${range}`;
+      const res = await fetch(`/api/devices/${deviceId}/telemetry?${qs}`);
       if (!res.ok) throw new Error("שגיאה במשיכת היסטוריית הטלמטריה");
       return res.json();
     },
@@ -145,14 +150,14 @@ export default function DeviceDetailPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl bg-[var(--surface-muted)] p-1 border border-[var(--border)]">
+          <div className="inline-flex flex-wrap rounded-xl bg-[var(--surface-muted)] p-1 border border-[var(--border)]">
             {RANGES.map((r) => (
               <button
-                key={r.days}
-                onClick={() => setDays(r.days)}
+                key={r.key}
+                onClick={() => setRange(r.key)}
                 className={cn(
                   "px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer",
-                  days === r.days
+                  range === r.key
                     ? "bg-[var(--surface)] text-emerald-600 dark:text-emerald-400 shadow-xs"
                     : "text-[var(--text-muted)] hover:text-[var(--text)]"
                 )}
@@ -175,6 +180,45 @@ export default function DeviceDetailPage() {
         </div>
       </div>
 
+      {/* Official Billing Summary Card (identical formula to monthly email report) */}
+      {telemetry?.billing && telemetry.billing.openingRead !== null && (
+        <Card className="p-5 border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/50 dark:bg-emerald-500/5">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-sm font-bold text-emerald-800 dark:text-emerald-300">
+                <Receipt className="h-4 w-4" />
+                מצב חיוב לתקופה הנוכחית (זהה לדוח החודשי במייל)
+              </div>
+              <p className="text-xs text-[var(--text-muted)] tabular-nums">
+                קריאת בסיס: <strong>{formatKwh(telemetry.billing.openingRead, 2)}</strong> קוט״ש
+                {telemetry.billing.openingTs && (
+                  <> ({formatDateTimeHe(telemetry.billing.openingTs)})</>
+                )}
+                {" − "}
+                קריאה נוכחית: <strong>{formatKwh(telemetry.billing.currentRead, 2)}</strong> קוט״ש
+                {" · "}
+                תעריף: ₪{telemetry.billing.tariffIls.toFixed(2)} לקוט״ש
+              </p>
+            </div>
+            <div className="flex items-baseline gap-4">
+              <div className="text-left">
+                <div className="text-[11px] text-[var(--text-muted)]">צריכה לחיוב</div>
+                <div className="text-lg font-extrabold tabular-nums">
+                  {formatKwh(telemetry.billing.consumptionKwh, 2)}{" "}
+                  <span className="text-xs font-medium text-[var(--text-muted)]">קוט״ש</span>
+                </div>
+              </div>
+              <div className="text-left border-r border-emerald-200 dark:border-emerald-500/30 pr-4">
+                <div className="text-[11px] text-[var(--text-muted)]">צפי לחיוב הבא</div>
+                <div className="text-2xl font-extrabold tabular-nums text-emerald-700 dark:text-emerald-400">
+                  {formatIls(telemetry.billing.costIls)}
+                </div>
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* Period Summary KPIs */}
       {telemetryQuery.isLoading ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -186,7 +230,11 @@ export default function DeviceDetailPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <Card className="p-4">
             <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-              <span>סה״כ צריכה ({days} ימים)</span>
+              <span>
+                {range === "billing"
+                  ? "צריכה בגרף (מתקופת החיוב)"
+                  : `סה״כ צריכה בגרף (${range} ימים)`}
+              </span>
               <Zap className="h-4 w-4 text-emerald-600" />
             </div>
             <div className="text-2xl font-extrabold tabular-nums mt-2">
@@ -199,7 +247,7 @@ export default function DeviceDetailPage() {
 
           <Card className="p-4">
             <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
-              <span>עלות משוערת לתקופה</span>
+              <span>עלות משוערת לטווח הגרף</span>
               <Banknote className="h-4 w-4 text-teal-600" />
             </div>
             <div className="text-2xl font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 mt-2">

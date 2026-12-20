@@ -176,7 +176,7 @@ export default function DashboardPage() {
 
         <Card className="p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
-            <span>צריכה חודשית</span>
+            <span>צריכה בתקופת החיוב</span>
             <span className="h-8 w-8 rounded-lg bg-sky-50 dark:bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center">
               <Zap className="h-4 w-4" />
             </span>
@@ -191,7 +191,7 @@ export default function DashboardPage() {
 
         <Card className="p-4 sm:p-5">
           <div className="flex items-center justify-between text-xs font-medium text-[var(--text-muted)]">
-            <span>עלות משוערת (30 ימים)</span>
+            <span>חיוב מצטבר לדוח הבא</span>
             <span className="h-8 w-8 rounded-lg bg-teal-50 dark:bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center">
               <Banknote className="h-4 w-4" />
             </span>

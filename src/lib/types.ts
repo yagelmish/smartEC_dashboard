@@ -44,6 +44,15 @@ export interface DailyConsumption {
   costIls: number;
 }
 
+export interface BillingSummary {
+  openingRead: number | null;
+  openingTs: number | null;
+  currentRead: number | null;
+  consumptionKwh: number | null;
+  costIls: number | null;
+  tariffIls: number;
+}
+
 export interface DeviceTelemetryResponse {
   mode: "demo" | "live";
   deviceId: string;
@@ -51,6 +60,7 @@ export interface DeviceTelemetryResponse {
   from: number;
   to: number;
   tariffIls: number;
+  billing: BillingSummary;
   series: {
     total_kwh: TelemetryPoint[];
     battery_voltage: TelemetryPoint[];
