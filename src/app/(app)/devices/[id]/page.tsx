@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import type {
+  AlarmItem,
   AlarmRuleItem,
   AlarmRuleType,
   DeviceSummary,
@@ -85,6 +86,28 @@ export default function DeviceDetailPage() {
       return res.json();
     },
   });
+
+  const alarmsQuery = useQuery<{ alarms: AlarmItem[] }>({
+    queryKey: ["alarms"],
+    queryFn: async () => {
+      const res = await fetch("/api/alarms");
+      if (!res.ok) throw new Error("שגיאה בטעינת התראות");
+      return res.json();
+    },
+  });
+
+  const drainClearedAtMs = (alarmsQuery.data?.alarms ?? [])
+    .filter(
+      (a) =>
+        a.deviceId === deviceId &&
+        a.alarmType === "battery_drain" &&
+        a.status === "cleared" &&
+        a.clearedAt
+    )
+    .reduce((max, a) => {
+      const ms = new Date(a.clearedAt!).getTime();
+      return Number.isFinite(ms) && ms > max ? ms : max;
+    }, 0);
 
   const addRuleMutation = useMutation({
     mutationFn: async () => {
@@ -310,6 +333,7 @@ export default function DeviceDetailPage() {
             <BatteryVoltageChart
               points={telemetry.series.battery_voltage}
               fallbackVoltage={device?.lastBatteryVoltage ?? null}
+              drainClearedAtMs={drainClearedAtMs}
             />
           </div>
         </div>

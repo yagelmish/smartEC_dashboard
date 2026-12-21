@@ -8,7 +8,7 @@ import { Badge, Card } from "@/components/ui/primitives";
 import { BatteryBadge, StatusPill } from "./status-pill";
 
 export function MeterCard({ device }: { device: DeviceSummary }) {
-  const hasPowerLoss = device.lastAlert === "power_loss_detected";
+  const hasPowerLoss = Boolean(device.hasActivePowerLoss);
 
   return (
     <Link href={`/devices/${device.id}`} className="block group focus:outline-none">

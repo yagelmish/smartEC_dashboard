@@ -135,6 +135,7 @@ const DEMO_SEEDS: DemoSeedDevice[] = [
 const demoState = {
   profile: { ...DEMO_PROFILE },
   ackedAlarmIds: new Set<string>(),
+  clearedAlarmIds: new Set<string>(),
   customRules: [] as AlarmRuleItem[],
 };
 
@@ -177,6 +178,12 @@ export function getDemoDevices(tariffIls = demoState.profile.tariffIlsPerKwh): D
     const activeAlarmsCount = alarms.filter(
       (a) => a.deviceId === seed.id && a.status === "active"
     ).length;
+    const hasActivePowerLoss = alarms.some(
+      (a) =>
+        a.deviceId === seed.id &&
+        a.status === "active" &&
+        a.alarmType === "power_loss"
+    );
 
     return {
       id: seed.id,
@@ -193,6 +200,7 @@ export function getDemoDevices(tariffIls = demoState.profile.tariffIlsPerKwh): D
       monthCostIls: Math.round(monthConsumptionKwh * tariffIls * 100) / 100,
       lastTs,
       activeAlarmsCount,
+      hasActivePowerLoss,
       syncedAt: new Date().toISOString(),
     };
   });
@@ -265,11 +273,15 @@ export function getDemoAlarms(): AlarmItem[] {
       detailsHe:
         "בעקבות נפילת המתח ייתכן אי-דיוק בקריאת המונה. מומלץ לוודא את הערך מול המונה הפיזי.",
       severity: "critical",
-      status: demoState.ackedAlarmIds.has("alarm-1") ? "acked" : "active",
+      status: demoState.clearedAlarmIds.has("alarm-1")
+        ? "cleared"
+        : demoState.ackedAlarmIds.has("alarm-1")
+          ? "acked"
+          : "active",
       observedValue: "power_loss_detected",
       startedAt: new Date(now - 14 * 3_600_000).toISOString(),
       ackedAt: demoState.ackedAlarmIds.has("alarm-1") ? new Date().toISOString() : null,
-      clearedAt: null,
+      clearedAt: demoState.clearedAlarmIds.has("alarm-1") ? new Date().toISOString() : null,
     },
     {
       id: "alarm-2",
@@ -280,11 +292,15 @@ export function getDemoAlarms(): AlarmItem[] {
       titleHe: "סוללת גיבוי חלשה",
       detailsHe: "מתח הסוללה ירד מתחת לסף 3.35V — מומלץ להחליף בקרוב.",
       severity: "warning",
-      status: demoState.ackedAlarmIds.has("alarm-2") ? "acked" : "active",
+      status: demoState.clearedAlarmIds.has("alarm-2")
+        ? "cleared"
+        : demoState.ackedAlarmIds.has("alarm-2")
+          ? "acked"
+          : "active",
       observedValue: "3.28V",
       startedAt: new Date(now - 26 * 3_600_000).toISOString(),
       ackedAt: demoState.ackedAlarmIds.has("alarm-2") ? new Date().toISOString() : null,
-      clearedAt: null,
+      clearedAt: demoState.clearedAlarmIds.has("alarm-2") ? new Date().toISOString() : null,
     },
     {
       id: "alarm-3",
@@ -295,11 +311,15 @@ export function getDemoAlarms(): AlarmItem[] {
       titleHe: "המונה לא מדווח",
       detailsHe: "לא התקבל שידור חדש מהמונה מזה 38 שעות (סף מוגדר: 30 שעות).",
       severity: "warning",
-      status: demoState.ackedAlarmIds.has("alarm-3") ? "acked" : "active",
+      status: demoState.clearedAlarmIds.has("alarm-3")
+        ? "cleared"
+        : demoState.ackedAlarmIds.has("alarm-3")
+          ? "acked"
+          : "active",
       observedValue: "38 שעות",
       startedAt: new Date(now - 8 * 3_600_000).toISOString(),
       ackedAt: demoState.ackedAlarmIds.has("alarm-3") ? new Date().toISOString() : null,
-      clearedAt: null,
+      clearedAt: demoState.clearedAlarmIds.has("alarm-3") ? new Date().toISOString() : null,
     },
     {
       id: "alarm-4",
@@ -322,6 +342,12 @@ export function getDemoAlarms(): AlarmItem[] {
 
 export function ackDemoAlarm(alarmId: string): boolean {
   demoState.ackedAlarmIds.add(alarmId);
+  return true;
+}
+
+export function clearDemoAlarm(alarmId: string): boolean {
+  demoState.clearedAlarmIds.add(alarmId);
+  demoState.ackedAlarmIds.delete(alarmId);
   return true;
 }
 

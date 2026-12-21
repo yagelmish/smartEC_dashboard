@@ -72,13 +72,17 @@ export async function GET(request: NextRequest) {
 
   const { data: activeAlarms } = await supabase
     .from("alarms")
-    .select("device_id")
+    .select("device_id, alarm_type")
     .eq("status", "active");
 
   const alarmCountByDevice = new Map<string, number>();
+  const activePowerLossDevices = new Set<string>();
   for (const a of activeAlarms ?? []) {
     const id = a.device_id as string;
     alarmCountByDevice.set(id, (alarmCountByDevice.get(id) ?? 0) + 1);
+    if (a.alarm_type === "power_loss") {
+      activePowerLossDevices.add(id);
+    }
   }
 
   const devices: DeviceSummary[] = (rows ?? []).map((r) => {
@@ -106,6 +110,7 @@ export async function GET(request: NextRequest) {
           : null,
       lastTs: (r.last_ts as string | null) ?? null,
       activeAlarmsCount: alarmCountByDevice.get(r.id as string) ?? 0,
+      hasActivePowerLoss: activePowerLossDevices.has(r.id as string),
       syncedAt: r.synced_at as string,
     };
   });

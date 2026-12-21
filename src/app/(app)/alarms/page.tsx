@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   Info,
   ShieldAlert,
+  XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { AlarmItem, AlarmStatus } from "@/lib/types";
@@ -36,7 +37,20 @@ export default function AlarmsPage() {
       if (!res.ok) throw new Error("שגיאה באישור התראה");
     },
     onSuccess: () => {
-      toast.success("ההתראה אושרה");
+      toast.success("ההתראה סומנה כנקראה");
+      queryClient.invalidateQueries({ queryKey: ["alarms"] });
+      queryClient.invalidateQueries({ queryKey: ["devices"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "שגיאה"),
+  });
+
+  const clearMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const res = await fetch(`/api/alarms/${id}/clear`, { method: "POST" });
+      if (!res.ok) throw new Error("שגיאה בניקוי ההתראה");
+    },
+    onSuccess: () => {
+      toast.success("ההתראה נוקתה — תופיע שוב רק אם יתקבל דיווח חדש");
       queryClient.invalidateQueries({ queryKey: ["alarms"] });
       queryClient.invalidateQueries({ queryKey: ["devices"] });
     },
@@ -171,16 +185,30 @@ export default function AlarmsPage() {
                     </div>
                   </div>
 
-                  {alarm.status === "active" && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => ackMutation.mutate(alarm.id)}
-                      disabled={ackMutation.isPending}
-                    >
-                      <Check className="h-4 w-4" />
-                      סמן כנקרא
-                    </Button>
+                  {alarm.status !== "cleared" && (
+                    <div className="flex items-center gap-2">
+                      {alarm.status === "active" && (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => ackMutation.mutate(alarm.id)}
+                          disabled={ackMutation.isPending || clearMutation.isPending}
+                        >
+                          <Check className="h-4 w-4" />
+                          סמן כנקרא
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10"
+                        onClick={() => clearMutation.mutate(alarm.id)}
+                        disabled={clearMutation.isPending || ackMutation.isPending}
+                      >
+                        <XCircle className="h-4 w-4" />
+                        נקה התראה
+                      </Button>
+                    </div>
                   )}
                 </div>
               </Card>

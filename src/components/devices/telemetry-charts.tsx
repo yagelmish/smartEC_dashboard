@@ -283,10 +283,12 @@ export function BatteryVoltageChart({
   points,
   threshold = 3.35,
   fallbackVoltage = null,
+  drainClearedAtMs = 0,
 }: {
   points: TelemetryPoint[];
   threshold?: number;
   fallbackVoltage?: number | null;
+  drainClearedAtMs?: number;
 }) {
   const sorted = [...points].sort((a, b) => a.ts - b.ts);
   const latestPt = sorted.length > 0 ? sorted[sorted.length - 1] : null;
@@ -298,7 +300,9 @@ export function BatteryVoltageChart({
   const maxV = sorted.length > 0 ? Math.max(...sorted.map((p) => p.value)) : null;
   const deltaV =
     latestPt && oldestPt ? Math.round((latestPt.value - oldestPt.value) * 100) / 100 : null;
-  const trend = analyzeBatteryTrend(sorted);
+  const trend = analyzeBatteryTrend(
+    drainClearedAtMs > 0 ? sorted.filter((p) => p.ts > drainClearedAtMs) : sorted
+  );
 
   const thresholdPercent = Math.max(
     0,

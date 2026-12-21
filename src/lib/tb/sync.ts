@@ -127,9 +127,28 @@ export async function syncDevicesFromThingsBoard(): Promise<SyncResult> {
 
       syncedDevices++;
 
-      // Lightweight automatic alarm checks (non-invasive!)
+      // Lightweight automatic alarm checks (respecting user-cleared alarms)
       if (upserted?.id) {
         const deviceId = upserted.id as string;
+
+        // Fetch most recent cleared_at per alarm_type so cleared alarms only re-open on NEW events
+        const { data: recentCleared } = await supabase
+          .from("alarms")
+          .select("alarm_type, cleared_at")
+          .eq("device_id", deviceId)
+          .eq("status", "cleared")
+          .not("cleared_at", "is", null)
+          .order("cleared_at", { ascending: false });
+
+        const lastClearedMsByType = new Map<string, number>();
+        for (const row of recentCleared ?? []) {
+          const type = row.alarm_type as string;
+          if (!lastClearedMsByType.has(type) && row.cleared_at) {
+            const ms = new Date(row.cleared_at as string).getTime();
+            if (Number.isFinite(ms)) lastClearedMsByType.set(type, ms);
+          }
+        }
+
         const checks: Array<{
           alarmType: string;
           active: boolean;
@@ -140,10 +159,13 @@ export async function syncDevicesFromThingsBoard(): Promise<SyncResult> {
         }> = [];
 
         if (lastTsIso) {
-          const hoursSilent = (Date.now() - new Date(lastTsIso).getTime()) / 3_600_000;
+          const nowMs = Date.now();
+          const hoursSilent = (nowMs - new Date(lastTsIso).getTime()) / 3_600_000;
+          const offlineClearedMs = lastClearedMsByType.get("offline") ?? 0;
+          const pastOfflineCooldown = nowMs - offlineClearedMs > 24 * 3_600_000;
           checks.push({
             alarmType: "offline",
-            active: hoursSilent > 30,
+            active: hoursSilent > 30 && pastOfflineCooldown,
             titleHe: "המונה לא מדווח",
             detailsHe: `לא התקבל דיווח מזה ${Math.round(hoursSilent)} שעות`,
             severity: hoursSilent > 60 ? "critical" : "warning",
@@ -151,10 +173,12 @@ export async function syncDevicesFromThingsBoard(): Promise<SyncResult> {
           });
         }
 
-        if (lastBatteryVoltage !== null) {
+        if (lastBatteryVoltage !== null && battPt) {
+          const battClearedMs = lastClearedMsByType.get("low_battery") ?? 0;
+          const isNewBattReading = battPt.ts > battClearedMs;
           checks.push({
             alarmType: "low_battery",
-            active: lastBatteryVoltage < 3.35,
+            active: lastBatteryVoltage < 3.35 && isNewBattReading,
             titleHe: "סוללת גיבוי חלשה",
             detailsHe: `מתח הסוללה ירד ל-${lastBatteryVoltage.toFixed(2)}V`,
             severity: lastBatteryVoltage < 3.15 ? "critical" : "warning",
@@ -162,18 +186,20 @@ export async function syncDevicesFromThingsBoard(): Promise<SyncResult> {
           });
 
           // Check 30-day declining battery trend (energy balance / charging clip check)
+          // Only considers points AFTER the last time the user cleared this alarm.
           try {
             const nowMs = Date.now();
+            const drainClearedMs = lastClearedMsByType.get("battery_drain") ?? 0;
             const battHist = await getDeviceTelemetryHistory({
               tbDeviceId: tbId,
               keys: ["battery_voltage"],
-              startTs: nowMs - 31 * 86_400_000,
+              startTs: Math.max(nowMs - 31 * 86_400_000, drainClearedMs),
               endTs: nowMs,
               agg: "NONE",
               limit: 200,
             });
             const battPoints: TelemetryPoint[] = (battHist.battery_voltage ?? [])
-              .filter((p) => p.value !== null && p.value !== undefined)
+              .filter((p) => p.value !== null && p.value !== undefined && p.ts > drainClearedMs)
               .map((p) => ({ ts: p.ts, value: Number.parseFloat(String(p.value)) }))
               .filter((p) => Number.isFinite(p.value));
 
@@ -198,10 +224,19 @@ export async function syncDevicesFromThingsBoard(): Promise<SyncResult> {
         }
 
         if (lastAlert === "power_loss_detected" && alertPt) {
+          const powerLossClearedMs = lastClearedMsByType.get("power_loss") ?? 0;
+          const isNewAlert = alertPt.ts > powerLossClearedMs;
           const isRecent = Date.now() - alertPt.ts < 48 * 3_600_000;
+          // Ignore the initial boot alert every new meter sends right after provisioning
+          // (main_c3.cpp sets pending_power_loss_alert = true at end of startup sequence).
+          const deviceCreatedMs = typeof d.createdTime === "number" ? d.createdTime : 0;
+          const isInitialBootGrace =
+            deviceCreatedMs > 0 && alertPt.ts - deviceCreatedMs < 30 * 60_000;
+          const isValidTs = alertPt.ts >= 946_684_800_000; // >= year 2000
+
           checks.push({
             alarmType: "power_loss",
-            active: isRecent,
+            active: isValidTs && !isInitialBootGrace && isRecent && isNewAlert,
             titleHe: "זוהתה הפסקת חשמל",
             detailsHe:
               "בעקבות נפילת המתח ייתכן אי-דיוק בקריאת המונה. מומלץ לוודא את הערך מול המונה הפיזי.",

@@ -29,6 +29,7 @@ export interface DeviceSummary {
   monthCostIls: number | null;
   lastTs: string | null;
   activeAlarmsCount: number;
+  hasActivePowerLoss?: boolean;
   syncedAt: string;
 }
 
