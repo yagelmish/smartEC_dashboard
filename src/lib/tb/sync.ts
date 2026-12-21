@@ -1,7 +1,10 @@
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { analyzeBatteryTrend } from "@/lib/telemetry/battery";
+import type { TelemetryPoint } from "@/lib/types";
 import {
   getDeviceLatestTelemetry,
   getDeviceServerAttributes,
+  getDeviceTelemetryHistory,
   isAssignedCustomerId,
   listAllTbCustomers,
   listAllTbDevices,
@@ -157,6 +160,41 @@ export async function syncDevicesFromThingsBoard(): Promise<SyncResult> {
             severity: lastBatteryVoltage < 3.15 ? "critical" : "warning",
             observedValue: `${lastBatteryVoltage.toFixed(2)}V`,
           });
+
+          // Check 30-day declining battery trend (energy balance / charging clip check)
+          try {
+            const nowMs = Date.now();
+            const battHist = await getDeviceTelemetryHistory({
+              tbDeviceId: tbId,
+              keys: ["battery_voltage"],
+              startTs: nowMs - 31 * 86_400_000,
+              endTs: nowMs,
+              agg: "NONE",
+              limit: 200,
+            });
+            const battPoints: TelemetryPoint[] = (battHist.battery_voltage ?? [])
+              .filter((p) => p.value !== null && p.value !== undefined)
+              .map((p) => ({ ts: p.ts, value: Number.parseFloat(String(p.value)) }))
+              .filter((p) => Number.isFinite(p.value));
+
+            const trend = analyzeBatteryTrend(battPoints, nowMs);
+            checks.push({
+              alarmType: "battery_drain",
+              active: trend.draining,
+              titleHe: "בעיית טעינה בסוללה",
+              detailsHe:
+                "הסוללה בירידה מתמשכת ב-30 הימים האחרונים ללא טעינה. מומלץ לבדוק את חיבור קליפס הטעינה.",
+              severity: "warning",
+              observedValue:
+                trend.startV !== null && trend.endV !== null
+                  ? `${trend.startV.toFixed(2)}V → ${trend.endV.toFixed(2)}V`
+                  : "ירידה רציפה",
+            });
+          } catch (err) {
+            errors.push(
+              `${d.name} (battery trend): ${err instanceof Error ? err.message : String(err)}`
+            );
+          }
         }
 
         if (lastAlert === "power_loss_detected" && alertPt) {
@@ -165,7 +203,8 @@ export async function syncDevicesFromThingsBoard(): Promise<SyncResult> {
             alarmType: "power_loss",
             active: isRecent,
             titleHe: "זוהתה הפסקת חשמל",
-            detailsHe: "המונה עלה מחדש לאחר נפילת מתח ברשת",
+            detailsHe:
+              "בעקבות נפילת המתח ייתכן אי-דיוק בקריאת המונה. מומלץ לוודא את הערך מול המונה הפיזי.",
             severity: "critical",
             observedValue: "power_loss_detected",
           });

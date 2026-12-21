@@ -8,16 +8,29 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
-  Line,
-  LineChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import {
+  AlertTriangle,
+  Battery,
+  BatteryCharging,
+  BatteryLow,
+  BatteryMedium,
+} from "lucide-react";
 import type { DailyConsumption, TelemetryPoint } from "@/lib/types";
-import { formatDateTimeHe, formatIls, formatKwh, getBatteryLevel, cn } from "@/lib/utils";
+import { analyzeBatteryTrend } from "@/lib/telemetry/battery";
+import {
+  formatDateTimeHe,
+  formatIls,
+  formatKwh,
+  formatRelativeHe,
+  getBatteryLevel,
+  cn,
+} from "@/lib/utils";
 import { Badge, Card } from "@/components/ui/primitives";
 
 function formatAxisDate(ts: number): string {
@@ -269,101 +282,195 @@ export function CumulativeKwhChart({ points }: { points: TelemetryPoint[] }) {
 export function BatteryVoltageChart({
   points,
   threshold = 3.35,
+  fallbackVoltage = null,
 }: {
   points: TelemetryPoint[];
   threshold?: number;
+  fallbackVoltage?: number | null;
 }) {
-  const showDots = points.length <= 35;
-  const latestV = points.length > 0 ? points[points.length - 1].value : null;
+  const sorted = [...points].sort((a, b) => a.ts - b.ts);
+  const latestPt = sorted.length > 0 ? sorted[sorted.length - 1] : null;
+  const oldestPt = sorted.length > 1 ? sorted[0] : null;
+  const latestV = latestPt?.value ?? fallbackVoltage;
   const battery = getBatteryLevel(latestV);
 
+  const minV = sorted.length > 0 ? Math.min(...sorted.map((p) => p.value)) : null;
+  const maxV = sorted.length > 0 ? Math.max(...sorted.map((p) => p.value)) : null;
+  const deltaV =
+    latestPt && oldestPt ? Math.round((latestPt.value - oldestPt.value) * 100) / 100 : null;
+  const trend = analyzeBatteryTrend(sorted);
+
+  const thresholdPercent = Math.max(
+    0,
+    Math.min(100, Math.round(((threshold - 3.0) / 1.2) * 100))
+  );
+
+  const colorClasses =
+    battery.status === "good"
+      ? {
+          iconBg: "bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+          bar: "bg-emerald-500",
+          text: "text-emerald-600 dark:text-emerald-400",
+          badgeVariant: "success" as const,
+          label: "תקינה",
+        }
+      : battery.status === "medium"
+        ? {
+            iconBg: "bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-400",
+            bar: "bg-amber-500",
+            text: "text-amber-600 dark:text-amber-400",
+            badgeVariant: "warning" as const,
+            label: "בינונית",
+          }
+        : battery.status === "low"
+          ? {
+              iconBg: "bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-400",
+              bar: "bg-rose-500",
+              text: "text-rose-600 dark:text-rose-400",
+              badgeVariant: "danger" as const,
+              label: "להחלפה בקרוב",
+            }
+          : {
+              iconBg: "bg-slate-100 dark:bg-slate-800 text-slate-400",
+              bar: "bg-slate-300 dark:bg-slate-700",
+              text: "text-[var(--text-muted)]",
+              badgeVariant: "neutral" as const,
+              label: "אין נתונים",
+            };
+
+  const Icon =
+    battery.status === "low"
+      ? BatteryLow
+      : battery.status === "medium"
+        ? BatteryMedium
+        : battery.status === "good"
+          ? BatteryCharging
+          : Battery;
+
   return (
-    <Card className="p-5">
-      <div className="flex items-start justify-between gap-2 mb-4">
+    <Card className="p-5 flex flex-col justify-between gap-5">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2">
         <div>
-          <h3 className="font-bold text-base">מגמת סוללת גיבוי (90 ימים)</h3>
+          <h3 className="font-bold text-base">סוללת גיבוי</h3>
           <p className="text-xs text-[var(--text-muted)]">
-            קו מקווקו מציין סף התראה ({threshold.toFixed(2)}V)
+            מצב נוכחי וסיכום 90 הימים האחרונים
           </p>
         </div>
-        {latestV !== null && (
-          <Badge
-            variant={
-              battery.status === "good"
-                ? "success"
-                : battery.status === "medium"
-                  ? "warning"
-                  : "danger"
-            }
-          >
-            {battery.status === "good"
-              ? "תקינה"
-              : battery.status === "medium"
-                ? "בינונית"
-                : "להחלפה בקרוב"}
-          </Badge>
-        )}
+        <Badge variant={colorClasses.badgeVariant}>{colorClasses.label}</Badge>
       </div>
-      {points.length === 0 ? (
-        <div className="h-56 flex items-center justify-center text-sm text-[var(--text-muted)]">
-          טרם התקבלו נתוני סוללה מהמונה.
+
+      {latestV === null ? (
+        <div className="py-10 text-center space-y-2">
+          <Battery className="h-10 w-10 mx-auto text-slate-300 dark:text-slate-600" />
+          <p className="text-sm text-[var(--text-muted)]">
+            טרם התקבלו נתוני סוללה מהמונה.
+          </p>
         </div>
       ) : (
-        <div className="h-60 w-full" dir="ltr">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={points} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-              <XAxis
-                dataKey="ts"
-                tickFormatter={formatAxisDate}
-                tick={{ fontSize: 11, fill: "var(--text-muted)" }}
-                axisLine={false}
-                tickLine={false}
-                minTickGap={24}
-              />
-              <YAxis
-                domain={[2.9, 4.3]}
-                tick={{ fontSize: 11, fill: "var(--text-muted)" }}
-                axisLine={false}
-                tickLine={false}
-                width={42}
-              />
-              <ReferenceLine
-                y={threshold}
-                stroke="#f59e0b"
-                strokeDasharray="4 4"
-                strokeWidth={1.5}
-              />
-              <Tooltip
-                content={({ active, payload }) => {
-                  if (!active || !payload?.length) return null;
-                  const pt = payload[0].payload as TelemetryPoint;
-                  return (
-                    <div
-                      dir="rtl"
-                      className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 shadow-lg text-xs"
-                    >
-                      <div className="text-[var(--text-muted)] mb-1">
-                        {formatDateTimeHe(pt.ts)}
-                      </div>
-                      <div className="font-bold tabular-nums text-sky-600 dark:text-sky-400">
-                        {pt.value.toFixed(2)}V
-                      </div>
-                    </div>
-                  );
-                }}
-              />
-              <Line
-                type="monotone"
-                dataKey="value"
-                stroke="#0284c7"
-                strokeWidth={2.2}
-                dot={showDots ? { r: 3.5, fill: "#0284c7", strokeWidth: 0 } : false}
-                activeDot={{ r: 5 }}
-              />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
+        <>
+          {/* Hero Battery Icon + Percentage */}
+          <div className="flex items-center gap-4">
+            <div
+              className={cn(
+                "h-16 w-16 rounded-2xl flex items-center justify-center shrink-0",
+                colorClasses.iconBg
+              )}
+            >
+              <Icon className="h-9 w-9" />
+            </div>
+            <div className="flex-1 min-w-0 space-y-2">
+              <div className="flex items-baseline justify-between gap-2">
+                <div className={cn("text-4xl font-extrabold tabular-nums leading-none", colorClasses.text)}>
+                  {battery.percent}%
+                </div>
+                <div className="text-sm font-bold tabular-nums text-[var(--text)]">
+                  {latestV.toFixed(2)}V
+                </div>
+              </div>
+
+              {/* Progress bar with threshold marker */}
+              <div className="relative h-2.5 w-full rounded-full bg-[var(--surface-muted)] overflow-visible">
+                <div
+                  className={cn("h-full rounded-full transition-all duration-300", colorClasses.bar)}
+                  style={{ width: `${battery.percent}%` }}
+                />
+                <div
+                  title={`סף התראה: ${threshold.toFixed(2)}V`}
+                  className="absolute -top-0.5 h-3.5 w-0.5 bg-amber-500 rounded-full"
+                  style={{ right: `${thresholdPercent}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[10px] text-[var(--text-muted)] tabular-nums">
+                <span>ריק (3.00V)</span>
+                <span>סף התראה: {threshold.toFixed(2)}V</span>
+                <span>מלא (4.20V)</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Compact stats grid */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+            <div className="rounded-xl bg-[var(--surface-muted)] p-3">
+              <div className="text-[10px] font-medium text-[var(--text-muted)]">מתח נוכחי</div>
+              <div className="text-sm font-bold tabular-nums mt-0.5">{latestV.toFixed(2)}V</div>
+            </div>
+            <div className="rounded-xl bg-[var(--surface-muted)] p-3">
+              <div className="text-[10px] font-medium text-[var(--text-muted)]">גבוה (90 יום)</div>
+              <div className="text-sm font-bold tabular-nums mt-0.5">
+                {maxV !== null ? `${maxV.toFixed(2)}V` : "—"}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[var(--surface-muted)] p-3">
+              <div className="text-[10px] font-medium text-[var(--text-muted)]">נמוך (90 יום)</div>
+              <div className="text-sm font-bold tabular-nums mt-0.5">
+                {minV !== null ? `${minV.toFixed(2)}V` : "—"}
+              </div>
+            </div>
+            <div className="rounded-xl bg-[var(--surface-muted)] p-3">
+              <div className="text-[10px] font-medium text-[var(--text-muted)]">שינוי בתקופה</div>
+              <div
+                className={cn(
+                  "text-sm font-bold tabular-nums mt-0.5",
+                  deltaV !== null && deltaV < -0.1
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-[var(--text)]"
+                )}
+              >
+                {deltaV === null
+                  ? "—"
+                  : deltaV === 0
+                    ? "יציב"
+                    : `${deltaV > 0 ? "+" : ""}${deltaV.toFixed(2)}V`}
+              </div>
+            </div>
+          </div>
+
+          {/* 30-day declining battery charging warning */}
+          {trend.draining && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50 dark:bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200">
+              <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="font-bold">בעיית טעינה בסוללה</div>
+                <p className="leading-relaxed opacity-90">
+                  הסוללה בירידה מתמשכת ב-30 הימים האחרונים ללא טעינה. מומלץ לבדוק את חיבור
+                  קליפס הטעינה.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Last reading timestamp */}
+          {latestPt && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)] border-t border-[var(--border)] pt-3">
+              <span>מדידה אחרונה: {formatRelativeHe(latestPt.ts)}</span>
+              <span className="tabular-nums">
+                {formatDateTimeHe(latestPt.ts)}
+                {sorted.length > 1 && ` · ${sorted.length} קריאות`}
+              </span>
+            </div>
+          )}
+        </>
       )}
     </Card>
   );

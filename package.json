@@ -8,7 +8,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/lib/telemetry/consumption.test.ts"
+    "test": "node --experimental-strip-types --test src/lib/telemetry/consumption.test.ts src/lib/telemetry/battery.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.6.1",

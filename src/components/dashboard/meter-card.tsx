@@ -75,7 +75,7 @@ export function MeterCard({ device }: { device: DeviceSummary }) {
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">
               {hasPowerLoss
-                ? "זוהתה הפסקת חשמל"
+                ? "הפסקת חשמל — מומלץ לוודא את ערך המונה"
                 : `${device.activeAlarmsCount} התראות פעילות`}
             </span>
           </div>

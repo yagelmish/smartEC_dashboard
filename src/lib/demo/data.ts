@@ -262,7 +262,8 @@ export function getDemoAlarms(): AlarmItem[] {
       ruleId: "rule-pl-1",
       alarmType: "power_loss",
       titleHe: "זוהתה הפסקת חשמל",
-      detailsHe: "המונה עלה מחדש לאחר נפילת מתח ברשת החשמל.",
+      detailsHe:
+        "בעקבות נפילת המתח ייתכן אי-דיוק בקריאת המונה. מומלץ לוודא את הערך מול המונה הפיזי.",
       severity: "critical",
       status: demoState.ackedAlarmIds.has("alarm-1") ? "acked" : "active",
       observedValue: "power_loss_detected",

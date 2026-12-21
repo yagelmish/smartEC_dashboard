@@ -307,7 +307,10 @@ export default function DeviceDetailPage() {
           />
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <CumulativeKwhChart points={telemetry.series.total_kwh} />
-            <BatteryVoltageChart points={telemetry.series.battery_voltage} />
+            <BatteryVoltageChart
+              points={telemetry.series.battery_voltage}
+              fallbackVoltage={device?.lastBatteryVoltage ?? null}
+            />
           </div>
         </div>
       ) : null}
