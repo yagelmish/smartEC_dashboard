@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Save, User, Zap } from "lucide-react";
+import { Bell, LogOut, Save, User, Zap } from "lucide-react";
 import { toast } from "sonner";
 import type { UserProfile } from "@/lib/types";
+import { useSignOut } from "@/lib/auth/use-sign-out";
 import { Button, Card, Skeleton } from "@/components/ui/primitives";
 
 export default function SettingsPage() {
@@ -39,6 +40,7 @@ export default function SettingsPage() {
   }, [settingsQuery.data]);
 
   const isAdmin = settingsQuery.data?.profile.role === "admin";
+  const { signOut, isSigningOut } = useSignOut(settingsQuery.data?.mode);
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -79,13 +81,14 @@ export default function SettingsPage() {
   }
 
   return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        saveMutation.mutate();
-      }}
-      className="space-y-6 max-w-3xl"
-    >
+    <div className="space-y-6 max-w-3xl">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          saveMutation.mutate();
+        }}
+        className="space-y-6"
+      >
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight">הגדרות</h1>
         <p className="text-sm text-[var(--text-muted)] mt-0.5">
@@ -215,6 +218,30 @@ export default function SettingsPage() {
           {saveMutation.isPending ? "שומר..." : "שמור הגדרות"}
         </Button>
       </div>
-    </form>
+      </form>
+
+      {/* Account / Sign Out */}
+      <Card className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-0.5 min-w-0">
+          <div className="font-bold">התנתקות מהחשבון</div>
+          <div className="text-xs text-[var(--text-muted)] truncate">
+            מחובר כ-
+            <span dir="ltr" className="inline-block font-medium">
+              {settingsQuery.data?.profile.email ?? ""}
+            </span>
+          </div>
+        </div>
+        <Button
+          type="button"
+          variant="danger"
+          onClick={signOut}
+          disabled={isSigningOut}
+          className="w-full sm:w-auto shrink-0"
+        >
+          <LogOut className="h-4 w-4" />
+          {isSigningOut ? "מתנתק..." : "התנתקות מהחשבון"}
+        </Button>
+      </Card>
+    </div>
   );
 }

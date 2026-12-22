@@ -15,8 +15,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/components/providers";
 import type { UserProfile } from "@/lib/types";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
-import { useRouter } from "next/navigation";
+import { useSignOut } from "@/lib/auth/use-sign-out";
 
 interface AppShellProps {
   mode: "demo" | "live";
@@ -27,8 +26,8 @@ interface AppShellProps {
 
 export function AppShell({ mode, profile, activeAlarmsCount, children }: AppShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const { theme, toggleTheme } = useTheme();
+  const { signOut: handleSignOut, isSigningOut } = useSignOut(mode);
 
   const navItems = [
     { href: "/", label: "לוח בקרה", icon: LayoutDashboard },
@@ -46,17 +45,6 @@ export function AppShell({ mode, profile, activeAlarmsCount, children }: AppShel
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" || pathname.startsWith("/devices/") : pathname.startsWith(href);
-
-  const handleSignOut = async () => {
-    if (mode === "demo") {
-      router.push("/login");
-      return;
-    }
-    const supabase = createSupabaseBrowserClient();
-    await supabase.auth.signOut();
-    router.push("/login");
-    router.refresh();
-  };
 
   return (
     <div className="min-h-screen flex bg-[var(--bg)] text-[var(--text)]">
@@ -143,9 +131,12 @@ export function AppShell({ mode, profile, activeAlarmsCount, children }: AppShel
               </div>
             </div>
             <button
+              type="button"
               onClick={handleSignOut}
+              disabled={isSigningOut}
+              aria-label="התנתקות"
               title="התנתקות"
-              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -168,13 +159,27 @@ export function AppShell({ mode, profile, activeAlarmsCount, children }: AppShel
               </span>
             )}
           </Link>
-          <button
-            onClick={toggleTheme}
-            aria-label="החלף ערכת נושא"
-            className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[var(--surface-muted)] text-[var(--text-muted)] cursor-pointer"
-          >
-            {theme === "dark" ? <Sun className="h-4.5 w-4.5" /> : <Moon className="h-4.5 w-4.5" />}
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label="החלף ערכת נושא"
+              className="h-9 w-9 rounded-lg flex items-center justify-center hover:bg-[var(--surface-muted)] text-[var(--text-muted)] cursor-pointer"
+            >
+              {theme === "dark" ? <Sun className="h-4.5 w-4.5" /> : <Moon className="h-4.5 w-4.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={isSigningOut}
+              aria-label="התנתקות"
+              title="התנתקות"
+              className="h-9 px-2.5 rounded-lg inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-muted)] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>{isSigningOut ? "מתנתק..." : "התנתקות"}</span>
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 lg:pb-10">
