@@ -67,8 +67,9 @@ export default function LoginPage() {
       });
       if (error) throw error;
       toast.success("התחברת בהצלחה");
-      router.push("/");
-      router.refresh();
+      // replace (not push + refresh): one server round-trip, and login isn't kept in history.
+      // "/" is dynamic, so the navigation already fetches fresh data with the new session.
+      router.replace("/");
     } catch (err) {
       toast.error(
         err instanceof Error && err.message.toLowerCase().includes("expired")
@@ -106,8 +107,7 @@ export default function LoginPage() {
       });
       if (error) throw error;
       toast.success("התחברת בהצלחה");
-      router.push("/");
-      router.refresh();
+      router.replace("/");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "שגיאה בהתחברות");
     } finally {

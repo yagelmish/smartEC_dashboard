@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { getSessionContext } from "@/lib/auth/session";
 import { getAppConfig } from "@/lib/config";
 import { getDemoDevices } from "@/lib/demo/data";
@@ -10,9 +10,23 @@ import type { DeviceSummary } from "@/lib/types";
 
 // Throttles to protect ThingsBoard from redundant bursts across refreshes
 let lastAutoSyncAt = 0;
+let inFlightSync: Promise<unknown> | null = null; // dedupe concurrent syncs on the same instance
 const STALE_SYNC_MS = 10 * 60_000; // auto-sync when cached data is older than 10 min
 const MANUAL_REFRESH_COOLDOWN_MS = 15_000; // min 15s between forced refreshes
 const EMPTY_USER_COOLDOWN_MS = 60_000; // min 60s for users with 0 meters
+
+function runSync(): Promise<unknown> {
+  if (!inFlightSync) {
+    inFlightSync = syncDevicesFromThingsBoard()
+      .catch(() => {
+        // Swallow: callers fall back to cached rows; admin /api/health shows TB error details
+      })
+      .finally(() => {
+        inFlightSync = null;
+      });
+  }
+  return inFlightSync;
+}
 
 export async function GET(request: NextRequest) {
   const { mode, profile } = await getSessionContext();
@@ -48,26 +62,37 @@ export async function GET(request: NextRequest) {
   const isEmpty = !rows || rows.length === 0;
   const isStale = newestSyncMs === 0 || now - newestSyncMs > STALE_SYNC_MS;
 
-  const shouldSync =
-    canSync &&
-    ((forceRefresh && now - lastAutoSyncAt > MANUAL_REFRESH_COOLDOWN_MS) ||
-      (isEmpty && now - lastAutoSyncAt > EMPTY_USER_COOLDOWN_MS) ||
-      (!isEmpty && isStale && now - lastAutoSyncAt > MANUAL_REFRESH_COOLDOWN_MS));
+  const cooldownOk = (ms: number) => now - lastAutoSyncAt > ms;
 
-  if (shouldSync) {
+  // Blocking sync: only when the user explicitly asked (refresh button) or has nothing to show yet.
+  const shouldSyncBlocking =
+    canSync &&
+    ((forceRefresh && cooldownOk(MANUAL_REFRESH_COOLDOWN_MS)) ||
+      (isEmpty && cooldownOk(EMPTY_USER_COOLDOWN_MS)));
+
+  // Stale-while-revalidate: return cached rows immediately, sync after the response is sent.
+  const shouldSyncInBackground =
+    canSync && !shouldSyncBlocking && !isEmpty && isStale && cooldownOk(MANUAL_REFRESH_COOLDOWN_MS);
+
+  let syncing = false;
+
+  if (shouldSyncBlocking) {
     lastAutoSyncAt = now;
-    try {
-      await syncDevicesFromThingsBoard();
-      const refreshed = await supabase
-        .from("devices")
-        .select("*")
-        .order("display_name", { ascending: true });
-      if (!refreshed.error && refreshed.data) {
-        rows = refreshed.data;
-      }
-    } catch {
-      // Keep returning cached rows gracefully; admin /api/health shows TB error details
+    await runSync();
+    const refreshed = await supabase
+      .from("devices")
+      .select("*")
+      .order("display_name", { ascending: true });
+    if (!refreshed.error && refreshed.data) {
+      rows = refreshed.data;
     }
+  } else if (shouldSyncInBackground) {
+    lastAutoSyncAt = now;
+    syncing = true;
+    // after() keeps the function alive (waitUntil on Vercel) without delaying the response.
+    after(() => runSync());
+  } else if (inFlightSync && isStale) {
+    syncing = true; // a sync is already running; tell the client to poll for fresh data soon
   }
 
   const { data: activeAlarms } = await supabase
@@ -115,5 +140,10 @@ export async function GET(request: NextRequest) {
     };
   });
 
-  return NextResponse.json({ mode: "live", tariffIls: profile.tariffIlsPerKwh, devices });
+  return NextResponse.json({
+    mode: "live",
+    tariffIls: profile.tariffIlsPerKwh,
+    devices,
+    syncing,
+  });
 }

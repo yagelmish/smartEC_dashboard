@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#059669" />
+    <title>SmartEC | אין חיבור</title>
+    <style>
+      :root { color-scheme: light dark; }
+      body {
+        margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+        font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+        background: #f8fafc; color: #0f172a; text-align: center; padding: 1.5rem;
+      }
+      @media (prefers-color-scheme: dark) { body { background: #0b1120; color: #f8fafc; } }
+      .card { max-width: 22rem; }
+      img { width: 64px; height: 64px; border-radius: 16px; }
+      h1 { font-size: 1.25rem; margin: 1rem 0 0.5rem; }
+      p { color: #64748b; font-size: 0.9rem; line-height: 1.6; margin: 0 0 1.25rem; }
+      button {
+        background: #059669; color: #fff; border: 0; border-radius: 0.75rem;
+        padding: 0.7rem 1.4rem; font-size: 0.95rem; font-weight: 600; cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <img src="/icons/icon-192.png" alt="SmartEC" />
+      <h1>אין חיבור לאינטרנט</h1>
+      <p>לא הצלחנו לטעון את SmartEC. בדקו את החיבור ונסו שוב.</p>
+      <button type="button" onclick="location.reload()">נסו שוב</button>
+    </div>
+    <script>
+      window.addEventListener("online", function () { location.reload(); });
+    </script>
+  </body>
+</html>

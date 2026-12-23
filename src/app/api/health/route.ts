@@ -1,10 +1,40 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { getSessionContext } from "@/lib/auth/session";
 import { getAppConfig } from "@/lib/config";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getTbAuthMethod, listAllTbDevices } from "@/lib/tb/client";
 import type { HealthResponse } from "@/lib/types";
 
-export async function GET() {
+export const dynamic = "force-dynamic";
+
+/**
+ * Access is allowed only for:
+ *  1. A logged-in admin (the admin page uses this), or
+ *  2. External monitoring with `Authorization: Bearer <HEALTH_CHECK_SECRET>`
+ *     (falls back to CRON_SECRET when HEALTH_CHECK_SECRET is not set).
+ * Everyone else gets 401/403 so infra details (TB URL, auth method, errors) never leak.
+ */
+async function isAuthorized(request: NextRequest): Promise<{ ok: true } | { ok: false; status: 401 | 403 }> {
+  const secret = (process.env.HEALTH_CHECK_SECRET || process.env.CRON_SECRET)?.trim();
+  if (secret && request.headers.get("authorization") === `Bearer ${secret}`) {
+    return { ok: true };
+  }
+
+  const { profile } = await getSessionContext();
+  if (!profile) return { ok: false, status: 401 };
+  if (profile.role !== "admin") return { ok: false, status: 403 };
+  return { ok: true };
+}
+
+export async function GET(request: NextRequest) {
+  const auth = await isAuthorized(request);
+  if (!auth.ok) {
+    return NextResponse.json(
+      { error: auth.status === 401 ? "Unauthorized" : "Forbidden (admin only)" },
+      { status: auth.status, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+
   const cfg = getAppConfig();
   const authMethod = getTbAuthMethod();
 
@@ -50,5 +80,5 @@ export async function GET() {
     response.status = "degraded";
   }
 
-  return NextResponse.json(response);
+  return NextResponse.json(response, { headers: { "Cache-Control": "no-store" } });
 }

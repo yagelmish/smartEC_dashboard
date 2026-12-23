@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
+import { clearUserPageCache } from "@/components/sw-register";
 
 export function useSignOut(mode: "demo" | "live" | undefined) {
   const router = useRouter();
@@ -21,6 +22,9 @@ export function useSignOut(mode: "demo" | "live" | undefined) {
         if (error) throw error;
       }
       queryClient.clear();
+      await clearUserPageCache();
+      // refresh() here is intentional (not a duplicate load): it purges the client router
+      // cache so authenticated pages can't be shown again via back/forward. /login is cheap.
       router.replace("/login");
       router.refresh();
     } catch (err) {

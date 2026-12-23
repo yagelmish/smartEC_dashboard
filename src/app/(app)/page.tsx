@@ -32,6 +32,7 @@ export default function DashboardPage() {
     mode: "demo" | "live";
     tariffIls: number;
     devices: DeviceSummary[];
+    syncing?: boolean;
   }>({
     queryKey: ["devices"],
     queryFn: async () => {
@@ -39,7 +40,8 @@ export default function DashboardPage() {
       if (!res.ok) throw new Error("שגיאה בטעינת המונים");
       return res.json();
     },
-    refetchInterval: 60_000,
+    // While the server syncs in the background, poll sooner to pick up fresh data.
+    refetchInterval: (query) => (query.state.data?.syncing ? 8_000 : 60_000),
   });
 
   const alarmsQuery = useQuery<{ alarms: AlarmItem[] }>({

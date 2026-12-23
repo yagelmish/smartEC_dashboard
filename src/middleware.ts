@@ -37,10 +37,11 @@ export async function middleware(request: NextRequest) {
   const isPublic =
     path.startsWith("/login") ||
     path.startsWith("/auth/callback") ||
-    path.startsWith("/api/health") ||
     path.startsWith("/api/cron/") ||
     path.startsWith("/manifest") ||
-    path.startsWith("/icons/");
+    path.startsWith("/icons/") ||
+    path === "/sw.js" ||
+    path === "/offline.html";
 
   if (!user && !isPublic && !path.startsWith("/api/")) {
     const loginUrl = request.nextUrl.clone();
@@ -53,6 +54,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js|offline\\.html|manifest\\.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|woff2?)$).*)",
   ],
 };
