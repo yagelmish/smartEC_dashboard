@@ -1,14 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
+  AlertTriangle,
   CheckCircle2,
   Database,
   RefreshCw,
   Server,
   ShieldCheck,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -19,6 +22,9 @@ import { BatteryBadge, StatusPill } from "@/components/dashboard/status-pill";
 
 export default function AdminPage() {
   const queryClient = useQueryClient();
+  const [deviceToDelete, setDeviceToDelete] = useState<DeviceSummary | null>(
+    null
+  );
 
   const healthQuery = useQuery<HealthResponse>({
     queryKey: ["health"],
@@ -66,6 +72,35 @@ export default function AdminPage() {
       queryClient.invalidateQueries({ queryKey: ["health"] });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "שגיאה בסנכרון"),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (device: DeviceSummary) => {
+      const res = await fetch(`/api/admin/devices/${device.id}`, {
+        method: "DELETE",
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        alreadyDeletedInTb?: boolean;
+      };
+      if (!res.ok) {
+        throw new Error(data.error || "שגיאה במחיקת המונה");
+      }
+      return { device, alreadyDeletedInTb: Boolean(data.alreadyDeletedInTb) };
+    },
+    onSuccess: ({ device, alreadyDeletedInTb }) => {
+      toast.success(
+        alreadyDeletedInTb
+          ? `המונה "${device.displayName}" כבר לא היה קיים ב-ThingsBoard והוסר מהאפליקציה`
+          : `המונה "${device.displayName}" נמחק לצמיתות מ-ThingsBoard ומהאפליקציה`
+      );
+      setDeviceToDelete(null);
+      queryClient.invalidateQueries({ queryKey: ["devices"] });
+      queryClient.invalidateQueries({ queryKey: ["alarms"] });
+      queryClient.invalidateQueries({ queryKey: ["health"] });
+    },
+    onError: (err) =>
+      toast.error(err instanceof Error ? err.message : "שגיאה במחיקת המונה"),
   });
 
   const health = healthQuery.data;
@@ -186,11 +221,11 @@ export default function AdminPage() {
         <ShieldCheck className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
         <div className="text-xs leading-relaxed">
           <span className="font-bold text-emerald-800 dark:text-emerald-300">
-            עקרון קריאה בלבד:
+            גישה לא-פולשנית:
           </span>{" "}
-          האפליקציה מבצעת רק קריאות <code className="font-mono">GET</code> מול ThingsBoard
-          ואינה משנה את ה-Rule Chain, ההתקנים או את תהליך Make. שיוך המונים ללקוחות
-          מבוצע אוטומטית על פי כתובת המייל שהוקצתה ב-Make.
+          סנכרון הנתונים והטלמטריה מתבצע בקריאה בלבד (<code className="font-mono">GET</code>)
+          מול ThingsBoard ללא שינוי ב-Rule Chain או בתהליך Make. מחיקת מונה מתבצעת אך ורק
+          בפעולה יזומה ומאושרת של מנהל מערכת.
         </div>
       </Card>
 
@@ -210,6 +245,7 @@ export default function AdminPage() {
                 <th className="py-3 px-4 font-semibold">סוללה</th>
                 <th className="py-3 px-4 font-semibold">סטטוס</th>
                 <th className="py-3 px-4 font-semibold">דיווח אחרון</th>
+                <th className="py-3 px-4 font-semibold text-left">פעולות</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border)]">
@@ -245,12 +281,97 @@ export default function AdminPage() {
                   <td className="py-3 px-4 text-xs text-[var(--text-muted)]">
                     {formatRelativeHe(d.lastTs)}
                   </td>
+                  <td className="py-3 px-4 text-left">
+                    <button
+                      type="button"
+                      onClick={() => setDeviceToDelete(d)}
+                      disabled={deleteMutation.isPending}
+                      title="מחק מונה מ-ThingsBoard ומהאפליקציה"
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>מחק</span>
+                    </button>
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </Card>
+
+      {/* Delete Confirmation Modal */}
+      {deviceToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          onClick={() => {
+            if (!deleteMutation.isPending) setDeviceToDelete(null);
+          }}
+        >
+          <Card
+            className="w-full max-w-md p-6 space-y-4 shadow-xl border-rose-200 dark:border-rose-500/30"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="h-10 w-10 rounded-xl bg-rose-100 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3 className="text-base font-extrabold">
+                  מחיקת מונה לצמיתות מ-ThingsBoard
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                  האם אתה בטוח שברצונך למחוק את המונה הבא? פעולה זו היא בלתי הפיכה.
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] p-3.5 text-xs space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--text-muted)]">שם מונה:</span>
+                <span className="font-bold">{deviceToDelete.displayName}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--text-muted)]">כתובת MAC:</span>
+                <span className="font-mono" dir="ltr">
+                  {deviceToDelete.tbDeviceName}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[var(--text-muted)]">לקוח משויך:</span>
+                <span dir="ltr" className="font-medium">
+                  {deviceToDelete.ownerEmail ?? "ללא שיוך"}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-xl bg-rose-50/80 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/25 p-3 text-xs text-rose-800 dark:text-rose-300 leading-relaxed">
+              המונה וכל היסטוריית הקריאות שלו יימחקו מ-<strong>ThingsBoard</strong>, ובמקביל
+              יוסרו מהאפליקציה המונה, ההתראות שלו ושיוך הלקוח שלו.
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setDeviceToDelete(null)}
+                disabled={deleteMutation.isPending}
+              >
+                ביטול
+              </Button>
+              <Button
+                type="button"
+                variant="danger"
+                onClick={() => deleteMutation.mutate(deviceToDelete)}
+                disabled={deleteMutation.isPending}
+              >
+                <Trash2 className="h-4 w-4" />
+                {deleteMutation.isPending ? "מוחק מונה..." : "מחק לצמיתות"}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

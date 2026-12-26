@@ -12,7 +12,8 @@ import {
 import { z } from "zod";
 
 /**
- * Simple, server-only ThingsBoard REST API client (read-only).
+ * Server-only ThingsBoard REST API client.
+ * Read-only for all sync/telemetry operations, plus explicit admin-only device deletion.
  * Zero changes are needed inside ThingsBoard or Make.
  *
  * Auth priority:
@@ -231,4 +232,46 @@ export async function getDeviceTelemetryHistory(params: {
 
 export function isAssignedCustomerId(customerId?: { id: string } | null): boolean {
   return Boolean(customerId?.id && customerId.id !== TB_NULL_UUID);
+}
+
+export async function deleteTbDevice(
+  tbDeviceId: string,
+  retried = false
+): Promise<{ alreadyDeleted: boolean }> {
+  const cfg = getAppConfig();
+  const authHeader = await getAuthHeader();
+  const res = await fetchWithTimeout(
+    `${cfg.tbBaseUrl}/api/device/${encodeURIComponent(tbDeviceId)}`,
+    {
+      method: "DELETE",
+      headers: {
+        "X-Authorization": authHeader,
+        Accept: "application/json",
+      },
+    }
+  );
+
+  if (res.status === 401 && !retried && getTbAuthMethod() === "password") {
+    cachedJwt = null;
+    return deleteTbDevice(tbDeviceId, true);
+  }
+
+  // If the device was already removed in ThingsBoard, proceed to clean up local DB
+  if (res.status === 404) {
+    return { alreadyDeleted: true };
+  }
+
+  if (res.status === 403) {
+    throw new Error(
+      "למפתח ה-API של ThingsBoard אין הרשאת מחיקת מכשירים (HTTP 403)"
+    );
+  }
+
+  if (!res.ok) {
+    throw new Error(
+      `מחיקת המונה ב-ThingsBoard נכשלה (HTTP ${res.status})`
+    );
+  }
+
+  return { alreadyDeleted: false };
 }

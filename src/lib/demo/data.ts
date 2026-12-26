@@ -136,6 +136,7 @@ const demoState = {
   profile: { ...DEMO_PROFILE },
   ackedAlarmIds: new Set<string>(),
   clearedAlarmIds: new Set<string>(),
+  deletedDeviceIds: new Set<string>(),
   customRules: [] as AlarmRuleItem[],
 };
 
@@ -168,7 +169,7 @@ function generateHistoryForSeed(seed: DemoSeedDevice, days = 90) {
 
 export function getDemoDevices(tariffIls = demoState.profile.tariffIlsPerKwh): DeviceSummary[] {
   const alarms = getDemoAlarms();
-  return DEMO_SEEDS.map((seed) => {
+  return DEMO_SEEDS.filter((seed) => !demoState.deletedDeviceIds.has(seed.id)).map((seed) => {
     const { kwhSeries, battSeries } = generateHistoryForSeed(seed, 35);
     const lastKwh = kwhSeries[kwhSeries.length - 1]?.value ?? seed.baseKwh;
     const lastMonthKwh = kwhSeries[Math.max(0, kwhSeries.length - 31)]?.value ?? seed.baseKwh;
@@ -212,7 +213,9 @@ export function getDemoDeviceTelemetry(
   toMs: number,
   tariffIls = demoState.profile.tariffIlsPerKwh
 ): DeviceTelemetryResponse | null {
-  const seed = DEMO_SEEDS.find((s) => s.id === deviceId);
+  const seed = DEMO_SEEDS.find(
+    (s) => s.id === deviceId && !demoState.deletedDeviceIds.has(s.id)
+  );
   if (!seed) return null;
 
   const { kwhSeries, battSeries } = generateHistoryForSeed(seed, 120);
@@ -337,7 +340,15 @@ export function getDemoAlarms(): AlarmItem[] {
       clearedAt: new Date(now - 4 * 86_400_000).toISOString(),
     },
   ];
-  return base;
+  return base.filter((a) => !demoState.deletedDeviceIds.has(a.deviceId));
+}
+
+export function deleteDemoDevice(deviceId: string): boolean {
+  const exists = DEMO_SEEDS.some((s) => s.id === deviceId);
+  if (!exists) return false;
+  demoState.deletedDeviceIds.add(deviceId);
+  demoState.customRules = demoState.customRules.filter((r) => r.deviceId !== deviceId);
+  return true;
 }
 
 export function ackDemoAlarm(alarmId: string): boolean {
