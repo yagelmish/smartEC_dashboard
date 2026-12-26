@@ -22,6 +22,7 @@ function parseNumber(val: unknown): number | null {
 export interface SyncResult {
   syncedDevices: number;
   assignedDevices: number;
+  deletedDevices: number;
   openedAlarms: number;
   errors: string[];
 }
@@ -29,6 +30,8 @@ export interface SyncResult {
 /**
  * Pulls devices, customer emails, server attributes, and latest telemetry
  * from ThingsBoard REST API (READ-ONLY!) and upserts them into Supabase.
+ * Devices deleted from ThingsBoard are pruned from Supabase along with their
+ * alarms, alarm rules, and customer assignments.
  *
  * Also checks simple alarm conditions (offline > 30h, battery < 3.35V, power loss).
  */
@@ -278,5 +281,54 @@ export async function syncDevicesFromThingsBoard(): Promise<SyncResult> {
     }
   }
 
-  return { syncedDevices, assignedDevices, openedAlarms, errors };
+  // Prune devices from Supabase that no longer exist in ThingsBoard,
+  // including their alarms, alarm rules, and customer assignments (owner_email).
+  let deletedDevices = 0;
+  const activeTbIds = new Set(tbDevices.map((d) => d.id.id.toLowerCase()));
+  const { data: existingRows, error: existingErr } = await supabase
+    .from("devices")
+    .select("id, tb_device_id");
+
+  if (existingErr) {
+    errors.push(`prune check: ${existingErr.message}`);
+  } else if (existingRows && existingRows.length > 0) {
+    const staleRows = existingRows.filter(
+      (row) => !activeTbIds.has(String(row.tb_device_id).toLowerCase())
+    );
+
+    const BATCH_SIZE = 100;
+    for (let i = 0; i < staleRows.length; i += BATCH_SIZE) {
+      const batch = staleRows.slice(i, i + BATCH_SIZE);
+      const staleIds = batch.map((r) => r.id as string);
+
+      const { error: alarmsDelErr } = await supabase
+        .from("alarms")
+        .delete()
+        .in("device_id", staleIds);
+      if (alarmsDelErr) {
+        errors.push(`delete stale alarms: ${alarmsDelErr.message}`);
+      }
+
+      const { error: rulesDelErr } = await supabase
+        .from("alarm_rules")
+        .delete()
+        .in("device_id", staleIds);
+      if (rulesDelErr) {
+        errors.push(`delete stale alarm_rules: ${rulesDelErr.message}`);
+      }
+
+      const { error: devDelErr } = await supabase
+        .from("devices")
+        .delete()
+        .in("id", staleIds);
+
+      if (devDelErr) {
+        errors.push(`delete stale devices: ${devDelErr.message}`);
+      } else {
+        deletedDevices += staleIds.length;
+      }
+    }
+  }
+
+  return { syncedDevices, assignedDevices, deletedDevices, openedAlarms, errors };
 }

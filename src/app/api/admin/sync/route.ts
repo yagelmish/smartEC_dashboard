@@ -16,6 +16,7 @@ export async function POST() {
       mode: "demo",
       syncedDevices: 5,
       assignedDevices: 4,
+      deletedDevices: 0,
       openedAlarms: 0,
       errors: [],
       message: "מצב הדגמה: סנכרון מדומה הושלם בהצלחה.",

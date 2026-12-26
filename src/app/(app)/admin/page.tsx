@@ -29,13 +29,14 @@ export default function AdminPage() {
     },
   });
 
-  const devicesQuery = useQuery<{ devices: DeviceSummary[] }>({
+  const devicesQuery = useQuery<{ devices: DeviceSummary[]; syncing?: boolean }>({
     queryKey: ["devices"],
     queryFn: async () => {
       const res = await fetch("/api/devices");
       if (!res.ok) throw new Error("שגיאה בטעינת מונים");
       return res.json();
     },
+    refetchInterval: (query) => (query.state.data?.syncing ? 5_000 : false),
   });
 
   const syncMutation = useMutation({
@@ -46,14 +47,19 @@ export default function AdminPage() {
       return data as {
         syncedDevices: number;
         assignedDevices: number;
+        deletedDevices?: number;
         openedAlarms: number;
         message?: string;
       };
     },
     onSuccess: (data) => {
+      const deletedSuffix =
+        data.deletedDevices && data.deletedDevices > 0
+          ? ` · הוסרו ${data.deletedDevices} מונים שנמחקו`
+          : "";
       toast.success(
         data.message ||
-          `סונכרנו ${data.syncedDevices} מונים (${data.assignedDevices} משויכים)`
+          `סונכרנו ${data.syncedDevices} מונים (${data.assignedDevices} משויכים)${deletedSuffix}`
       );
       queryClient.invalidateQueries({ queryKey: ["devices"] });
       queryClient.invalidateQueries({ queryKey: ["alarms"] });

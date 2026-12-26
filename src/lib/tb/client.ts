@@ -119,12 +119,14 @@ async function tbGet<T>(path: string, schema: z.ZodType<T>, retried = false): Pr
   return schema.parse(raw);
 }
 
+const MAX_TB_PAGES = 50;
+
 export async function listAllTbDevices(): Promise<TbDevice[]> {
   const devices: TbDevice[] = [];
   let page = 0;
   let hasNext = true;
 
-  while (hasNext && page < 10) {
+  while (hasNext && page < MAX_TB_PAGES) {
     const res = await tbGet(
       `/api/tenant/devices?pageSize=100&page=${page}`,
       tbPageSchema(tbDeviceSchema)
@@ -132,6 +134,11 @@ export async function listAllTbDevices(): Promise<TbDevice[]> {
     devices.push(...res.data);
     hasNext = Boolean(res.hasNext);
     page++;
+  }
+  if (hasNext) {
+    throw new Error(
+      `ThingsBoard returned more than ${MAX_TB_PAGES * 100} devices; aborting sync to avoid partial data`
+    );
   }
   return devices;
 }
@@ -141,7 +148,7 @@ export async function listAllTbCustomers(): Promise<TbCustomer[]> {
   let page = 0;
   let hasNext = true;
 
-  while (hasNext && page < 10) {
+  while (hasNext && page < MAX_TB_PAGES) {
     const res = await tbGet(
       `/api/customers?pageSize=100&page=${page}`,
       tbPageSchema(tbCustomerSchema)
